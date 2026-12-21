@@ -22,6 +22,8 @@ import java.util.List;
 
 @Service
 public class OrderService {
+    @org.springframework.beans.factory.annotation.Value("${app.database-only:false}")
+    private boolean databaseOnly;
 
     private static final Logger log = LoggerFactory.getLogger(OrderService.class);
     private static final String CACHE_PREFIX = "order:";
@@ -53,7 +55,7 @@ public class OrderService {
         Order saved = orderRepository.save(order);
         OrderResponse response = OrderResponse.from(saved);
         cache(response);
-        eventProducer.publish(new OrderEvent(saved.getId(), "ORDER_PLACED", saved.getStatus(), Instant.now()));
+        if (!databaseOnly) eventProducer.publish(new OrderEvent(saved.getId(), "ORDER_PLACED", saved.getStatus(), Instant.now()));
         return response;
     }
 
@@ -85,11 +87,12 @@ public class OrderService {
         Order saved = orderRepository.save(order);
         OrderResponse response = OrderResponse.from(saved);
         cache(response);
-        eventProducer.publish(new OrderEvent(saved.getId(), "ORDER_STATUS_CHANGED", saved.getStatus(), Instant.now()));
+        if (!databaseOnly) eventProducer.publish(new OrderEvent(saved.getId(), "ORDER_STATUS_CHANGED", saved.getStatus(), Instant.now()));
         return response;
     }
 
     private void cache(OrderResponse response) {
+        if (databaseOnly) return;
         try {
             String json = objectMapper.writeValueAsString(response);
             redisTemplate.opsForValue().set(CACHE_PREFIX + response.id(), json, CACHE_TTL);
@@ -100,6 +103,7 @@ public class OrderService {
     }
 
     private OrderResponse readFromCache(Long id) {
+        if (databaseOnly) return null;
         try {
             String json = redisTemplate.opsForValue().get(CACHE_PREFIX + id);
             if (json == null) {

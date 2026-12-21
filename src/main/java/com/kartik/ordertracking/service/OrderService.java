@@ -14,6 +14,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
@@ -24,6 +26,28 @@ import java.util.List;
 public class OrderService {
     @org.springframework.beans.factory.annotation.Value("${app.database-only:false}")
     private boolean databaseOnly;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.context.ApplicationEventPublisher alerts;
+    @org.springframework.beans.factory.annotation.Value("${CACHE_ENABLED:true}")
+    private boolean cacheEnabled = true;
+
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager em;
+
+    private String actor() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return auth == null ? null : auth.getName();
+    }
+
+    private boolean staff() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("SCOPE_admin"));
+    }
+
+    private void checkOwner(Order order) {
+        if (em != null && !staff() && (actor() == null || !actor().equals(order.getOwnerLogin())))
+            throw new OrderNotFoundException(order.getId());
+    }
 
     private static final Logger log = LoggerFactory.getLogger(OrderService.class);
     private static final String CACHE_PREFIX = "order:";
@@ -52,47 +76,90 @@ public class OrderService {
                 request.quantity(),
                 request.totalAmount()
         );
+        order.assignOwner(actor());
         Order saved = orderRepository.save(order);
         OrderResponse response = OrderResponse.from(saved);
-        cache(response);
-        if (!databaseOnly) eventProducer.publish(new OrderEvent(saved.getId(), "ORDER_PLACED", saved.getStatus(), Instant.now()));
+        notifyChange(response, "ORDER_PLACED");
         return response;
     }
 
     public OrderResponse getOrder(Long id) {
-        OrderResponse cached = readFromCache(id);
+        OrderResponse cached = (em == null || staff()) ? readFromCache(id) : null;
         if (cached != null) {
             log.debug("Cache hit for order {}", id);
             return cached;
         }
         Order order = orderRepository.findById(id)
                 .orElseThrow(() -> new OrderNotFoundException(id));
+        checkOwner(order);
         OrderResponse response = OrderResponse.from(order);
         cache(response);
         return response;
     }
 
     public List<OrderResponse> listOrders(OrderStatus status) {
-        List<Order> orders = (status == null)
-                ? orderRepository.findAll()
-                : orderRepository.findByStatus(status);
-        return orders.stream().map(OrderResponse::from).toList();
+        if (actor() == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        String where = staff() ? " where 1=1" : " where o.ownerLogin = :login";
+        if (status != null) where += " and o.status = :status";
+        var query = em.createQuery("select o from Order o" + where + " order by o.id desc", Order.class);
+        if (!staff()) query.setParameter("login", actor());
+        if (status != null) query.setParameter("status", status);
+        return query.getResultList().stream().map(OrderResponse::from).toList();
     }
 
     @Transactional
     public OrderResponse updateStatus(Long id, OrderStatus status) {
         Order order = orderRepository.findById(id)
                 .orElseThrow(() -> new OrderNotFoundException(id));
+        if (em != null) {
+            checkOwner(order);
+            em.refresh(order, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+            if (!staff() && (status != OrderStatus.CANCELLED ||
+                    (order.getStatus() != OrderStatus.PLACED && order.getStatus() != OrderStatus.CANCELLED)))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        if (order.getStatus() == status) return OrderResponse.from(order);
+        if (!canMove(order.getStatus(), status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cannot move from " + order.getStatus() + " to " + status);
+        }
         order.changeStatus(status);
-        Order saved = orderRepository.save(order);
+        Order saved = orderRepository.saveAndFlush(order);
         OrderResponse response = OrderResponse.from(saved);
-        cache(response);
-        if (!databaseOnly) eventProducer.publish(new OrderEvent(saved.getId(), "ORDER_STATUS_CHANGED", saved.getStatus(), Instant.now()));
+        notifyChange(response, "ORDER_STATUS_CHANGED");
         return response;
     }
 
+    private void notifyChange(OrderResponse response, String type) {
+        var event = new OrderEvent(response.id(), type, response.status(), Instant.now());
+        if (alerts != null) alerts.publishEvent(event);
+        Runnable send = () -> {
+            cache(response);
+            if (!databaseOnly) {
+                try { eventProducer.publish(event); }
+                catch (RuntimeException failure) { log.warn("Event not sent for order {}", response.id()); }
+            }
+        };
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override public void afterCommit() { send.run(); }
+                });
+        } else send.run();
+    }
+
+    static boolean canMove(OrderStatus from, OrderStatus to) {
+        return switch (from) {
+            case PLACED -> to == OrderStatus.CONFIRMED || to == OrderStatus.CANCELLED;
+            case CONFIRMED -> to == OrderStatus.SHIPPED || to == OrderStatus.CANCELLED;
+            case SHIPPED -> to == OrderStatus.OUT_FOR_DELIVERY || to == OrderStatus.CANCELLED;
+            case OUT_FOR_DELIVERY -> to == OrderStatus.DELIVERED || to == OrderStatus.CANCELLED;
+            case DELIVERED, CANCELLED -> false;
+        };
+    }
+
     private void cache(OrderResponse response) {
-        if (databaseOnly) return;
+        if (!cacheEnabled) return;
         try {
             String json = objectMapper.writeValueAsString(response);
             redisTemplate.opsForValue().set(CACHE_PREFIX + response.id(), json, CACHE_TTL);
@@ -103,7 +170,7 @@ public class OrderService {
     }
 
     private OrderResponse readFromCache(Long id) {
-        if (databaseOnly) return null;
+        if (!cacheEnabled) return null;
         try {
             String json = redisTemplate.opsForValue().get(CACHE_PREFIX + id);
             if (json == null) {

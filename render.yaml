@@ -18,8 +18,10 @@ services:
         fromDatabase: {name: parcel-db-kartik, property: user}
       - key: DB_PASSWORD
         fromDatabase: {name: parcel-db-kartik, property: password}
+      - key: DB_NAME
+        fromDatabase: {name: parcel-db-kartik, property: database}
       - key: SPRING_DATASOURCE_URL
-        value: 'jdbc:postgresql://${DB_HOST}:5432/orderdb'
+        value: 'jdbc:postgresql://${DB_HOST}:5432/${DB_NAME}'
       - key: SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE
         value: "4"
       - key: APP_DATABASE_ONLY

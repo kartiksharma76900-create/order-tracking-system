@@ -1,0 +1,30 @@
+databases:
+  - name: parcel-db-kartik
+    plan: free
+    region: singapore
+    databaseName: orderdb
+    ipAllowList: []
+services:
+  - type: web
+    name: parcel-kartik-769
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /
+    envVars:
+      - key: DB_HOST
+        fromDatabase: {name: parcel-db-kartik, property: host}
+      - key: DB_USERNAME
+        fromDatabase: {name: parcel-db-kartik, property: user}
+      - key: DB_PASSWORD
+        fromDatabase: {name: parcel-db-kartik, property: password}
+      - key: SPRING_DATASOURCE_URL
+        value: 'jdbc:postgresql://${DB_HOST}:5432/orderdb'
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE
+        value: "4"
+      - key: APP_DATABASE_ONLY
+        value: "true"
+      - key: SPRING_KAFKA_LISTENER_AUTO_STARTUP
+        value: "false"
+      - key: JAVA_TOOL_OPTIONS
+        value: "-Xmx210m -Xss512k -XX:ActiveProcessorCount=2 -XX:+UseSerialGC"

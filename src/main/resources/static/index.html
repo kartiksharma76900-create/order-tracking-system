@@ -71,16 +71,40 @@ input{margin-top:4px;color:#18263c}
 #error{position:fixed;bottom:15px;left:5%;right:5%;z-index:2;border-radius:12px}
 @media(max-width:1000px){.layout{grid-template-columns:1fr}#metrics{grid-template-columns:1fr 1fr}.metric{padding:12px}aside{scroll-margin:15px}}
 @media(max-width:620px){.tools h2,.head,.metric .icon,nav span{display:none}.tools{padding:12px}.tools input{flex:1;width:100px}.tools select{width:122px}.row{grid-template-columns:1fr auto;padding:15px}.row span:nth-child(2){grid-row:2}.row span:nth-child(3){grid-area:2/2;text-align:right}.row .badge{justify-self:end}#metrics{gap:10px}.primary{padding:11px}main{padding:20px 0}}
+[hidden]{display:none!important}
+#auth{max-width:450px;margin:7vh auto;padding:30px}
+#auth h1{font-size:28px;margin:8px 0}
+#auth p{line-height:1.55}
+#switch,#logout{font-size:14px}
+#switch{margin-top:14px;width:100%}
+#authError{color:#a53024;margin-bottom:10px}
+#pager{padding:12px 18px}
+#identity{margin-left:auto;color:#cdfff0;font-size:13px;letter-spacing:0;overflow-wrap:anywhere}
+#refresh,#logout{margin:0}
+@media(max-width:620px){#identity{font-size:11px}nav{gap:7px}#auth{margin:20px 12px}#logout{font-size:12px}}
 </style>
-<header><nav><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 1 22 6.5V18L12 23 2 18V6.5Z M2 6.5 12 12 22 6.5 M12 12V23 M7 4 17 9.3V14"/></svg>Parcel<span>Order management</span><button id="refresh" aria-label="Refresh orders" title="Refresh orders">↻</button></nav></header>
-<main>
-<div class="line"><div><h1>Order overview</h1><p id="sync">Loading orders…</p></div><button class="primary" id="create">＋ New order</button></div>
+<header><nav><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 1 22 6.5V18L12 23 2 18V6.5Z M2 6.5 12 12 22 6.5 M12 12V23 M7 4 17 9.3V14"/></svg>Parcel<span>Order management</span><b id="identity"></b><button id="logout" hidden>Sign out</button><button hidden id="refresh" aria-label="Refresh orders" title="Refresh orders">↻</button></nav></header>
+<section id="auth">
+<small>PARCEL &nbsp; / &nbsp; ORDER TRACKING</small>
+<h1 id="welcome">Welcome back</h1>
+<p>Track orders in your own account. This is a public demo. Use fictional details and a unique demo password.</p>
+<form id="login">
+<label>Username<input name="username" required minlength="3" maxlength="32" pattern="[a-zA-Z0-9_.\-]{3,32}" autocomplete="username" placeholder="e.g. demo.reader"></label>
+<label>Password<input type="password" id="password" autocomplete="current-password" name="password" required minlength="10" maxlength="72" placeholder="At least 10 characters"></label>
+<p id="authError" role="alert"></p>
+<button class="primary" id="submitLogin">Sign in</button>
+</form>
+<button id="switch">Create a customer account</button>
+</section>
+<main id="dashboard" hidden>
+<div class="line"><div><h1 id="title">Order overview</h1><p id="sync">Loading orders…</p></div><button class="primary" id="create">＋ New order</button></div>
 <div id="metrics"></div>
 <div class="layout">
 <section>
 <div class="tools"><h2>Orders</h2><input id="search" type="search" placeholder="Search ID, customer, product" aria-label="Search orders"><select id="filter" aria-label="Filter by status"><option value="">All statuses</option></select></div>
 <div class="row head"><span>Order</span><span>Customer / Product</span><span>Amount</span><span>Status</span></div>
 <div id="list"></div>
+<div class="line" id="pager" hidden><button id="prev">Previous</button><small id="page"></small><button id="next">Next</button></div>
 </section>
 <aside id="detail" aria-live="polite">Select an order to track its progress.</aside>
 </div>
@@ -101,7 +125,36 @@ const names=['Placed','Confirmed','Shipped','Out for delivery','Delivered','Canc
 const money=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'});
 const escapeText=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const badge=i=>`<span class="badge s${i}">${names[i]}</span>`;
-let orders=[], selected, busy=false;
+let orders=[], selected, busy=false, page=0, session=null, signup=false;
+const pageSize=8;
+$('switch').onclick=()=>{
+  signup=!signup;
+  $('welcome').textContent=signup?'Create your account':'Welcome back';
+  $('password').autocomplete=signup?'new-password':'current-password';
+  $('submitLogin').textContent=signup?'Create account':'Sign in';
+  $('switch').textContent=signup?'Already registered? Sign in':'Create a customer account';
+  $('authError').textContent='';
+};
+$('logout').onclick=()=>{session=null;location.reload()};
+$('login').onsubmit=async e=>{
+  e.preventDefault();
+  $('submitLogin').disabled=$('switch').disabled=true;
+  try{
+    const response=await fetch('/api/auth/'+(signup?'signup':'login'),{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(Object.fromEntries(new FormData(e.target)))
+    });
+    if(!response.ok)throw Error(({409:'Username unavailable. Try a different one.',401:'Incorrect username or password.',429:'Too many attempts. Try again in a minute.'})[response.status]||'Check your details and try again.');
+    session=await response.json();
+    e.target.reset();
+    $('auth').hidden=true;
+    $('identity').textContent=session.username;
+    $('dashboard').hidden=$('logout').hidden=$('refresh').hidden=false;
+    $('title').textContent=session.role==='admin'?'Admin · All orders':'My orders';
+    $('refresh').click();
+  }catch(err){$('authError').textContent=err.message}
+  finally{$('submitLogin').disabled=$('switch').disabled=false}
+};
 states.forEach((s,i)=>$('filter').add(new Option(names[i],s)));
 
 function render(){
@@ -114,8 +167,15 @@ function render(){
   ];
   $('metrics').innerHTML=cards.map(([title,n,path])=>`<div class="metric"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="${path}"/></svg></div><div><small>${title}</small><strong>${n}</strong></div></div>`).join('');
   const q=$('search').value.trim().toLowerCase();
-  const rows=orders.filter(o=>(!$('filter').value||$('filter').value===o.status)&&
+  const matches=orders.filter(o=>(!$('filter').value||$('filter').value===o.status)&&
     [`#${o.id}`,o.customerName,o.productName].some(v=>v.toLowerCase().includes(q)));
+  const pages=Math.max(1,Math.ceil(matches.length/pageSize));
+  page=Math.max(0,Math.min(page,pages-1));
+  $('pager').hidden=pages===1;
+  $('page').textContent=(page+1)+' / '+pages;
+  $('prev').hidden=page===0;
+  $('next').hidden=page===pages-1;
+  const rows=matches.slice(page*pageSize,(page+1)*pageSize);
   const order=rows.find(o=>o.id===selected)||rows[0];
   selected=order?.id;
   $('list').innerHTML=rows.map(o=>`<button class="row" data-id="${o.id}" aria-pressed="${o.id===selected}">
@@ -124,6 +184,7 @@ function render(){
     `<div class="empty">${orders.length?'No matching orders. Try another search or status.':'No orders yet. Choose New order to get started.'}</div>`;
   if(!order){$('detail').textContent='Select an order to track its progress.';return}
   const i=states.indexOf(order.status);
+  const admin=session.role==='admin';
   const info=(key,value)=>`<div class="line"><small>${key}</small><b>${escapeText(value)}</b></div>`;
   $('detail').innerHTML=`<div class="line"><h2>Order #${order.id}</h2>${badge(i)}</div>
     <time>Updated ${new Date(order.updatedAt).toLocaleString('en-IN')}</time><hr>
@@ -131,14 +192,15 @@ function render(){
     ${info('Quantity',order.quantity)}${info('Order total',money.format(order.totalAmount))}<hr>
     <h2>Delivery progress</h2>
     ${i===5?'<p>This order was cancelled.</p>':'<ol>'+names.slice(0,5).map((name,j)=>`<li class="${j<=i?'done':''} ${j===i?'current':''}">${name}</li>`).join('')+'</ol>'}
-    ${i<4?'<button class="primary" id="advance">'+['Confirm order','Mark as shipped','Send out for delivery','Mark as delivered'][i]+'</button><button class="cancel" id="cancel">Cancel order</button>':''}`;
-  if(i<4){
-    $('advance').onclick=()=>update(order.id,states[i+1]);
-    $('cancel').onclick=()=>{if(confirm('Cancel order #'+order.id+'?'))update(order.id,'CANCELLED')};
-  }
+    ${admin&&i<4?'<button class="primary" id="advance">'+['Confirm order','Mark as shipped','Send out for delivery','Mark as delivered'][i]+'</button>':''}
+    ${i===0||(admin&&i<4)?'<button class="cancel" id="cancel">Cancel order</button>':''}`;
+  if($('advance')) $('advance').onclick=()=>update(order.id,states[i+1]);
+  if($('cancel')) $('cancel').onclick=()=>{if(confirm('Cancel order #'+order.id+'?'))update(order.id,'CANCELLED')};
 }
 async function request(path='',method='GET',body){
-  const response=await fetch('/api/orders'+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const response=await fetch('/api/orders'+path,{method,headers:{Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(response.status===401){$('logout').click();throw Error('Session expired')}
+  if(response.status===409)throw Error('Status changed. Refresh orders first.');
   if(!response.ok)throw Error('Request failed ('+response.status+'). Check the details and refresh orders.');
   return response.json();
 }
@@ -154,6 +216,7 @@ async function run(action){
     else{
       orders=[result,...orders.filter(o=>o.id!==result.id)];
       selected=result.id;
+      page=0;
       $('filter').value=$('search').value='';
       $('modal').close();
       $('form').reset();
@@ -179,7 +242,9 @@ $('list').onclick=e=>{
   render();
   if(matchMedia('(max-width:1000px)').matches)$('detail').scrollIntoView();
 };
-$('search').oninput=$('filter').onchange=render;
+$('search').oninput=$('filter').onchange=()=>{page=0;render()};
+$('prev').onclick=()=>{page--;render()};
+$('next').onclick=()=>{page++;render()};
 $('refresh').onclick=()=>run(()=>request());
 $('create').onclick=()=>{$('formError').textContent='';$('modal').showModal()};
 $('close').onclick=()=>$('modal').close();
@@ -190,6 +255,5 @@ $('form').onsubmit=e=>{
   data.totalAmount=Number(data.totalAmount);
   run(()=>request('','POST',data));
 };
-$('refresh').click();
 </script>
 </html>

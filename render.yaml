@@ -5,6 +5,12 @@ databases:
     databaseName: orderdb
     ipAllowList: []
 services:
+  - type: keyvalue
+    name: parcel-cache-769
+    plan: free
+    region: singapore
+    ipAllowList: []
+    maxmemoryPolicy: allkeys-lru
   - type: web
     name: parcel-kartik-769
     runtime: docker
@@ -12,6 +18,18 @@ services:
     region: singapore
     healthCheckPath: /
     envVars:
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: JWT_SECRET
+        generateValue: true
+      - key: REDIS_HOST
+        fromService: {type: keyvalue, name: parcel-cache-769, property: host}
+      - key: REDIS_PORT
+        fromService: {type: keyvalue, name: parcel-cache-769, property: port}
+      - key: SPRING_DATA_REDIS_TIMEOUT
+        value: 2s
+      - key: SPRING_DATA_REDIS_CONNECT_TIMEOUT
+        value: 2s
       - key: DB_HOST
         fromDatabase: {name: parcel-db-kartik, property: host}
       - key: DB_USERNAME

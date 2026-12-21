@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parcel • Order dashboard</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;background:#f4f6fa;color:#18263c;font:14px system-ui,sans-serif}
+header{background:#11233b;color:white}
+nav,main{width:min(94%,1250px);margin:auto}
+nav,.line,.tools,.metric,summary{display:flex;align-items:center;gap:12px}
+nav{height:74px;font-size:22px;font-weight:750;letter-spacing:-.7px}
+svg{width:21px;height:21px;vertical-align:middle;flex:none}
+nav svg{color:#54e4bd;width:32px;height:32px}
+nav span{font-size:14px;letter-spacing:0;border-left:1px solid #526077;padding-left:20px;margin-left:10px;color:#d1dae7;font-weight:500}
+button,input,select{font:inherit;border:1px solid #dce2eb;border-radius:9px;padding:11px 14px;background:white;color:inherit;min-width:0}
+button,select{cursor:pointer}
+button{font-weight:600}
+button:hover{filter:brightness(.94)}
+button:disabled{opacity:.55;cursor:wait}
+.primary{background:#007759;border-color:transparent;color:white}
+nav button{margin-left:auto;background:#233952;border:none;padding:9px}
+.line{justify-content:space-between}
+h1,h2,p{margin:0}
+h1{font-size:clamp(24px,3vw,34px);letter-spacing:-1px}
+h2{font-size:18px;letter-spacing:-.4px}
+p,small,time,label{color:#627087;font-size:13px}
+p{margin-top:6px}
+main{padding:34px 0}
+#metrics,.layout{display:grid;gap:18px}
+#metrics{grid-template-columns:repeat(4,1fr);margin:26px 0}
+.metric,section,aside,dialog{background:white;border:1px solid #e1e6ef;border-radius:16px;box-shadow:0 3px 6px #132f5004}
+.metric{padding:20px;gap:16px}
+.metric strong{display:block;font-size:26px;margin-top:3px}
+.icon{padding:12px;border-radius:13px;background:#edf2ff;color:#415dc3}
+.metric:nth-child(2) .icon{background:#fff3db;color:#a46500}
+.metric:nth-child(3) .icon{background:#f3edff;color:#804bc9}
+.metric:last-child .icon{background:#dff7ed;color:#007759}
+.layout{grid-template-columns:minmax(0,1fr) 335px;align-items:start}
+section{overflow:hidden}
+.tools{padding:20px;flex-wrap:wrap}
+.tools h2{margin-right:auto}
+.tools input{width:235px;max-width:100%}
+.row{display:grid;grid-template-columns: .65fr 1.55fr 1fr 1.2fr;align-items:center;gap:10px;padding:20px;width:100%;border:0;border-top:1px solid #edf0f5;border-radius:0;text-align:left;font-weight:600}
+.row span,.row small{overflow-wrap:anywhere}
+.row small{display:block;font-weight:400;margin-top:5px}
+.head{background:#f7f9fc;color:#68758b;font-size:11px;text-transform:uppercase;letter-spacing:.8px;padding-block:13px}
+.row[aria-pressed=true]{background:#effbf7;box-shadow:inset 4px 0 #008666}
+.badge{font-size:12px;font-weight:600;background:#fff2d7;color:#905900;width:fit-content;padding:6px 10px;border-radius:22px}
+.s1{background:#e6efff;color:#275ab1}.s2,.s3{background:#f1eaff;color:#7441b1}.s4{background:#dff7ed;color:#007759}.s5,#error{background:#fff0ee;color:#a53024}
+aside,dialog{padding:24px}
+aside .line{margin-bottom:14px;overflow-wrap:anywhere}
+aside b{text-align:right;max-width:68%}
+hr{border:none;border-top:1px solid #e5eaf0;margin:22px 0}
+ol{list-style:none;padding:0;margin:22px 0}
+li{position:relative;padding:0 0 22px 34px;color:#728099}
+li:last-child{padding-bottom:0}
+li:before{content:'';position:absolute;left:0;border:2px solid #ced6e3;width:15px;height:15px;border-radius:50%;text-align:center;font-size:11px}
+li:not(:last-child):after{content:'';position:absolute;top:19px;bottom:0;left:8px;width:2px;background:#dee5ed}
+li.done{color:#007759;font-weight:600}
+li.done:before{content:'✓';background:#007759;border-color:#007759;color:white}
+li.current:before{box-shadow:0 0 0 5px #dbf6ed}
+aside button,form input,form .primary{width:100%}
+.cancel{border:none;color:#a53024;margin-top:8px}
+dialog{width:min(420px,94%);color:inherit}
+dialog::backdrop{background:#10203980}
+label{display:block;margin:18px 0}
+input{margin-top:4px;color:#18263c}
+.tools input{margin:0}
+.empty,#error{padding:24px;text-align:center}
+#error{position:fixed;bottom:15px;left:5%;right:5%;z-index:2;border-radius:12px}
+@media(max-width:1000px){.layout{grid-template-columns:1fr}#metrics{grid-template-columns:1fr 1fr}.metric{padding:12px}aside{scroll-margin:15px}}
+@media(max-width:620px){.tools h2,.head,.metric .icon,nav span{display:none}.tools{padding:12px}.tools input{flex:1;width:100px}.tools select{width:122px}.row{grid-template-columns:1fr auto;padding:15px}.row span:nth-child(2){grid-row:2}.row span:nth-child(3){grid-area:2/2;text-align:right}.row .badge{justify-self:end}#metrics{gap:10px}.primary{padding:11px}main{padding:20px 0}}
+</style>
+<header><nav><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 1 22 6.5V18L12 23 2 18V6.5Z M2 6.5 12 12 22 6.5 M12 12V23 M7 4 17 9.3V14"/></svg>Parcel<span>Order management</span><button id="refresh" aria-label="Refresh orders" title="Refresh orders">↻</button></nav></header>
+<main>
+<div class="line"><div><h1>Order overview</h1><p id="sync">Loading orders…</p></div><button class="primary" id="create">＋ New order</button></div>
+<div id="metrics"></div>
+<div class="layout">
+<section>
+<div class="tools"><h2>Orders</h2><input id="search" type="search" placeholder="Search ID, customer, product" aria-label="Search orders"><select id="filter" aria-label="Filter by status"><option value="">All statuses</option></select></div>
+<div class="row head"><span>Order</span><span>Customer / Product</span><span>Amount</span><span>Status</span></div>
+<div id="list"></div>
+</section>
+<aside id="detail" aria-live="polite">Select an order to track its progress.</aside>
+</div>
+<div id="error" role="alert" hidden></div>
+</main>
+<dialog id="modal" aria-label="New order"><form id="form">
+<div class="line"><h2>New order</h2><button type="button" id="close" aria-label="Close">×</button></div>
+<label>Customer name<input required name="customerName" maxlength="255" pattern=".*\S.*"></label>
+<label>Product name<input required name="productName" maxlength="255" pattern=".*\S.*"></label>
+<label>Quantity<input required type="number" min="1" max="2147483647" name="quantity" value="1"></label>
+<label>Order total (₹)<input required type="number" min="0.01" step="0.01" name="totalAmount"></label>
+<p role="alert" id="formError"></p><button class="primary">Place order</button>
+</form></dialog>
+<script>
+const $=id=>document.getElementById(id);
+const states=['PLACED','CONFIRMED','SHIPPED','OUT_FOR_DELIVERY','DELIVERED','CANCELLED'];
+const names=['Placed','Confirmed','Shipped','Out for delivery','Delivered','Cancelled'];
+const money=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'});
+const escapeText=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const badge=i=>`<span class="badge s${i}">${names[i]}</span>`;
+let orders=[], selected, busy=false;
+states.forEach((s,i)=>$('filter').add(new Option(names[i],s)));
+
+function render(){
+  const count=(...statuses)=>orders.filter(o=>statuses.includes(o.status)).length;
+  const cards=[
+    ['Total orders',orders.length,'M3 4H21V20H3Z M3 9H21 M9 9V20'],
+    ['Processing',count('PLACED','CONFIRMED'),'M12 2a10 10 0 1 0 .01 0 M12 6V12L16 15'],
+    ['In transit',count('SHIPPED','OUT_FOR_DELIVERY'),'M2 17V5H15V17H8 M15 9H19L22 13V17H20 M6 15a2 2 0 1 0 .01 0 M18 15a2 2 0 1 0 .01 0'],
+    ['Delivered',count('DELIVERED'),'M12 2a10 10 0 1 0 .01 0 M7 12L11 16L17 9']
+  ];
+  $('metrics').innerHTML=cards.map(([title,n,path])=>`<div class="metric"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="${path}"/></svg></div><div><small>${title}</small><strong>${n}</strong></div></div>`).join('');
+  const q=$('search').value.trim().toLowerCase();
+  const rows=orders.filter(o=>(!$('filter').value||$('filter').value===o.status)&&
+    [`#${o.id}`,o.customerName,o.productName].some(v=>v.toLowerCase().includes(q)));
+  const order=rows.find(o=>o.id===selected)||rows[0];
+  selected=order?.id;
+  $('list').innerHTML=rows.map(o=>`<button class="row" data-id="${o.id}" aria-pressed="${o.id===selected}">
+    <span>#${o.id}</span><span>${escapeText(o.customerName)}<small>${escapeText(o.productName)} × ${o.quantity}</small></span>
+    <span>${money.format(o.totalAmount)}</span>${badge(states.indexOf(o.status))}</button>`).join('')||
+    `<div class="empty">${orders.length?'No matching orders. Try another search or status.':'No orders yet. Choose New order to get started.'}</div>`;
+  if(!order){$('detail').textContent='Select an order to track its progress.';return}
+  const i=states.indexOf(order.status);
+  const info=(key,value)=>`<div class="line"><small>${key}</small><b>${escapeText(value)}</b></div>`;
+  $('detail').innerHTML=`<div class="line"><h2>Order #${order.id}</h2>${badge(i)}</div>
+    <time>Updated ${new Date(order.updatedAt).toLocaleString('en-IN')}</time><hr>
+    ${info('Customer',order.customerName)}${info('Product',order.productName)}
+    ${info('Quantity',order.quantity)}${info('Order total',money.format(order.totalAmount))}<hr>
+    <h2>Delivery progress</h2>
+    ${i===5?'<p>This order was cancelled.</p>':'<ol>'+names.slice(0,5).map((name,j)=>`<li class="${j<=i?'done':''} ${j===i?'current':''}">${name}</li>`).join('')+'</ol>'}
+    ${i<4?'<button class="primary" id="advance">'+['Confirm order','Mark as shipped','Send out for delivery','Mark as delivered'][i]+'</button><button class="cancel" id="cancel">Cancel order</button>':''}`;
+  if(i<4){
+    $('advance').onclick=()=>update(order.id,states[i+1]);
+    $('cancel').onclick=()=>{if(confirm('Cancel order #'+order.id+'?'))update(order.id,'CANCELLED')};
+  }
+}
+async function request(path='',method='GET',body){
+  const response=await fetch('/api/orders'+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!response.ok)throw Error('Request failed ('+response.status+'). Check the details and refresh orders.');
+  return response.json();
+}
+async function run(action){
+  if(busy)return;
+  busy=true;
+  $('error').hidden=true;
+  $('formError').textContent='';
+  document.querySelectorAll('button').forEach(b=>b.disabled=true);
+  try{
+    const result=await action();
+    if(Array.isArray(result))orders=result;
+    else{
+      orders=[result,...orders.filter(o=>o.id!==result.id)];
+      selected=result.id;
+      $('filter').value=$('search').value='';
+      $('modal').close();
+      $('form').reset();
+    }
+    orders.sort((a,b)=>b.id-a.id);
+    render();
+    $('sync').textContent='Updated at '+new Date().toLocaleTimeString('en-IN');
+  }catch(e){
+    const target=$('modal').open?$('formError'):$('error');
+    target.hidden=false;
+    target.textContent=e.message+' • Please retry.';
+    $('sync').textContent='Could not sync orders';
+  }finally{
+    busy=false;
+    document.querySelectorAll('button').forEach(b=>b.disabled=false);
+  }
+}
+const update=(id,status)=>run(()=>request('/'+id+'/status','PATCH',{status}));
+$('list').onclick=e=>{
+  const row=e.target.closest('button');
+  if(!row)return;
+  selected=Number(row.dataset.id);
+  render();
+  if(matchMedia('(max-width:1000px)').matches)$('detail').scrollIntoView();
+};
+$('search').oninput=$('filter').onchange=render;
+$('refresh').onclick=()=>run(()=>request());
+$('create').onclick=()=>{$('formError').textContent='';$('modal').showModal()};
+$('close').onclick=()=>$('modal').close();
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  const data=Object.fromEntries(new FormData(e.target));
+  data.quantity=Number(data.quantity);
+  data.totalAmount=Number(data.totalAmount);
+  run(()=>request('','POST',data));
+};
+$('refresh').click();
+</script>
+</html>

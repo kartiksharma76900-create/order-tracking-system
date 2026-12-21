@@ -22,6 +22,16 @@ public class Order {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(length=32, updatable=false)
+    private String ownerLogin;
+
+    public void assignOwner(String username) {
+        if (id != null) throw new IllegalStateException("Order already saved");
+        this.ownerLogin = username;
+    }
+
+    public String getOwnerLogin() { return ownerLogin; }
+
     @Column(nullable = false)
     private String customerName;
 
